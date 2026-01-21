@@ -1,0 +1,122 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum UserRole {
+  admin
+  cashier
+}
+
+enum ShiftStatus {
+  OPEN
+  CLOSED
+}
+
+enum OrderStatus {
+  OPEN
+  PAID
+  CANCELLED
+}
+
+enum PaymentMethod {
+  CASH
+  CARD
+}
+
+model User {
+  id        BigInt   @id @default(autoincrement())
+  name      String
+  pinHash   String
+  role      UserRole @default(cashier)
+  active    Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  openedShifts Shift[] @relation("ShiftOpenedBy")
+  closedShifts Shift[] @relation("ShiftClosedBy")
+
+  createdOrders Order[] @relation("OrderCreatedBy")
+}
+
+model Product {
+  id        BigInt   @id @default(autoincrement())
+  name      String
+  category  String   @default("General")
+  price     Decimal  @db.Numeric(10, 2)
+  active    Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  items OrderItem[]
+}
+
+model Shift {
+  id                 BigInt      @id @default(autoincrement())
+  status             ShiftStatus @default(OPEN)
+  openedAt           DateTime    @default(now())
+  closedAt           DateTime?
+
+  openingCash        Decimal     @default(0) @db.Numeric(12, 2)
+  closingCashCounted Decimal?    @db.Numeric(12, 2)
+
+  openedByUserId     BigInt
+  closedByUserId     BigInt?
+
+  openedBy User  @relation("ShiftOpenedBy", fields: [openedByUserId], references: [id])
+  closedBy User? @relation("ShiftClosedBy", fields: [closedByUserId], references: [id])
+
+  orders Order[]
+
+  @@index([status])
+  @@index([openedAt])
+}
+
+model Order {
+  id              BigInt       @id @default(autoincrement())
+  shiftId         BigInt
+  createdByUserId BigInt
+
+  status          OrderStatus  @default(OPEN)
+  folio           Int
+
+  subtotal        Decimal      @default(0) @db.Numeric(12, 2)
+  total           Decimal      @default(0) @db.Numeric(12, 2)
+
+  paymentMethod   PaymentMethod?
+  cashReceived    Decimal?     @db.Numeric(12, 2)
+  changeGiven     Decimal?     @db.Numeric(12, 2)
+
+  createdAt       DateTime     @default(now())
+  paidAt          DateTime?
+  cancelledAt     DateTime?
+
+  shift     Shift @relation(fields: [shiftId], references: [id])
+  createdBy User  @relation("OrderCreatedBy", fields: [createdByUserId], references: [id])
+
+  items OrderItem[]
+
+  @@unique([shiftId, folio])
+  @@index([shiftId, status, createdAt])
+}
+
+model OrderItem {
+  id            BigInt  @id @default(autoincrement())
+  orderId       BigInt
+  productId     BigInt
+
+  qty           Int
+  priceSnapshot Decimal @db.Numeric(10, 2)
+  nameSnapshot  String
+  notes         String?
+
+  order   Order   @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  product Product @relation(fields: [productId], references: [id])
+
+  @@index([orderId])
+  @@index([productId])
+}
